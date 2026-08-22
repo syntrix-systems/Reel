@@ -1,0 +1,16 @@
+# Ensure the manifest is served with the correct MIME type — some Apache
+# configs default unknown extensions to text/plain, which breaks PWA
+# installability checks in Chromium/Edge.
+<IfModule mod_mime.c>
+    AddType application/manifest+json .webmanifest
+</IfModule>
+
+# Service workers are scoped to the directory they're served from by
+# default; sw.js sitting at the root already covers the whole app, so no
+# Service-Worker-Allowed header is needed here. Left as a comment in case
+# the file is ever moved into a subdirectory:
+# <IfModule mod_headers.c>
+#     <Files "sw.js">
+#         Header set Service-Worker-Allowed "/"
+#     </Files>
+# </IfModule>
