@@ -33,6 +33,12 @@ if ($query !== '') {
     }));
 }
 
+// Single-track lookup (used by shared links: index.php?t=<id>).
+$idFilter = trim((string)($_GET['id'] ?? ''));
+if ($idFilter !== '') {
+    $files = array_values(array_filter($files, fn($f) => $f['id'] === $idFilter));
+}
+
 $artistFilter = trim((string)($_GET['artist'] ?? ''));
 if ($artistFilter !== '') {
     $files = array_values(array_filter($files, fn($f) => $f['artist'] === $artistFilter));

@@ -261,6 +261,20 @@ function scanLibrary(string $musicDir, string $cacheDir, array $allowedExtension
     return $list;
 }
 
+/** Find one track record by its public id, or null. */
+function findTrackById(array $files, string $id): ?array
+{
+    if (!preg_match('/^[a-f0-9]{16}$/', $id)) {
+        return null;
+    }
+    foreach ($files as $f) {
+        if ($f['id'] === $id) {
+            return $f;
+        }
+    }
+    return null;
+}
+
 function initGetID3(string $baseDir)
 {
     if (is_file($baseDir . '/vendor/autoload.php')) {

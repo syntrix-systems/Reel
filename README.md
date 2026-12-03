@@ -27,6 +27,22 @@ backend and an instant-feeling front end.
   LAN IP without TLS, the rest of the app still works; only the
   install/offline features are unavailable until you're on HTTPS.
 
+**Full screen player & sharing**
+- Tap the now-playing area (or the expand icon, or press `E`) for a
+  full screen player: large cover art on a blurred backdrop, draggable
+  seek bar, transport, shuffle/repeat, favorite, download, volume and
+  the queue. The phone Back gesture / browser Back closes it.
+- Share any track by URL — the share icon on a card, in the player bar,
+  or in the full screen player. The link looks like
+  `https://your-server/?t=<track id>` and can optionally start at the
+  current position (`&at=83`). Opening a link loads the track paused in
+  the full screen player (browsers block autoplay) with the rest of the
+  library queued behind it. Chat apps show the title and cover via Open
+  Graph tags. Links use a hash of the file path, so they never expose
+  folder names. Note: Reel has no login, so anyone who can reach the
+  server can open a link (and browse the library).
+- The playback-speed control was removed.
+
 **Security**
 - All file paths (`stream.php`, `download.php`, `thumb.php`) go through
   `lib/security.php::safeResolvePath()`, which resolves the real path and
@@ -76,7 +92,7 @@ backend and an instant-feeling front end.
 - Volume persists across sessions.
 - Keyboard shortcuts: `Space` play/pause, `←`/`→` prev/next,
   `Shift+←`/`→` seek 10s, `↑`/`↓` volume, `M` mute, `S` shuffle,
-  `R` repeat, `Q` queue, `/` focus search, `?` shortcuts help.
+  `R` repeat, `Q` queue, `E` full screen, `/` focus search, `?` shortcuts help.
 - Graceful skip-ahead if a track fails to load mid-session.
 
 **Design**

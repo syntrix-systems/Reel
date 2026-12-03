@@ -6,6 +6,26 @@ if (!is_dir($musicDir)) {
     @mkdir($musicDir, 0775, true);
 }
 
+// Shared link (?t=<id>): look the track up so link previews (Open Graph) in
+// chat apps show its title and cover. The player itself loads it via api.php.
+$shared = null;
+$sharedId = (string)($_GET['t'] ?? '');
+if ($sharedId !== '' && preg_match('/^[a-f0-9]{16}$/', $sharedId) && is_dir($musicDir)) {
+    require_once __DIR__ . '/lib/library.php';
+    $realMusic = realpath($musicDir);
+    if ($realMusic !== false && rateLimitCheck('api', 120, 60)) {
+        $shared = findTrackById(
+            scanLibrary($realMusic, __DIR__ . '/cache', ['mp3', 'wav', 'ogg', 'm4a', 'flac'], initGetID3(__DIR__)),
+            $sharedId
+        );
+    }
+}
+
+$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+    || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https') ? 'https' : 'http';
+$baseUrl = $scheme . '://' . ($_SERVER['HTTP_HOST'] ?? 'localhost') . rtrim(dirname($_SERVER['SCRIPT_NAME'] ?? '/'), '/\\') . '/';
+$h = fn($v) => htmlspecialchars((string)$v, ENT_QUOTES, 'UTF-8');
+
 $getID3Available = is_file(__DIR__ . '/vendor/autoload.php') || is_file(__DIR__ . '/getid3/getid3.php');
 ?>
 <!DOCTYPE html>
@@ -13,7 +33,18 @@ $getID3Available = is_file(__DIR__ . '/vendor/autoload.php') || is_file(__DIR__ 
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<?php if ($shared): ?>
+<title><?= $h($shared['name']) ?> — <?= $h($shared['artist']) ?> · Reel</title>
+<meta property="og:type" content="music.song">
+<meta property="og:site_name" content="Reel">
+<meta property="og:title" content="<?= $h($shared['name']) ?>">
+<meta property="og:description" content="<?= $h($shared['artist']) ?><?= $shared['album'] !== '' ? ' · ' . $h($shared['album']) : '' ?>">
+<meta property="og:url" content="<?= $h($baseUrl . '?t=' . $shared['id']) ?>">
+<meta property="og:image" content="<?= $h($baseUrl . ($shared['hasThumbnail'] ? 'thumb.php?path=' . rawurlencode($shared['path']) : 'assets/icons/icon-512.png')) ?>">
+<meta name="twitter:card" content="summary">
+<?php else: ?>
 <title>Reel — Music Player</title>
+<?php endif; ?>
 
 <link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#0c0c0d">
@@ -114,12 +145,14 @@ $getID3Available = is_file(__DIR__ . '/vendor/autoload.php') || is_file(__DIR__ 
 
     <div class="player-inner">
       <div class="now-playing">
-        <div class="now-thumb" id="nowThumb">
-          <img alt="" id="nowThumbImg">
-        </div>
-        <div class="now-meta">
-          <div class="now-title" id="nowTitle">Nothing playing</div>
-          <div class="now-artist" id="nowArtist">Pick a track to start</div>
+        <div class="now-open" id="nowOpen" role="button" tabindex="0" aria-label="Open full screen player" title="Open full screen (E)">
+          <div class="now-thumb" id="nowThumb">
+            <img alt="" id="nowThumbImg">
+          </div>
+          <div class="now-meta">
+            <div class="now-title" id="nowTitle">Nothing playing</div>
+            <div class="now-artist" id="nowArtist">Pick a track to start</div>
+          </div>
         </div>
         <button class="t-btn t-btn--toggle now-fav-btn" id="nowFavBtn" title="Favorite (F)" aria-label="Favorite" aria-pressed="false" hidden>
           <svg viewBox="0 0 24 24" width="16" height="16" id="nowFavIcon"><path d="M12 21s-7-4.35-9.5-8.5C.5 8.5 2.5 5 6 5c2 0 3.5 1 6 3.5C14.5 6 16 5 18 5c3.5 0 5.5 3.5 3.5 7.5C19 16.65 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
@@ -160,15 +193,13 @@ $getID3Available = is_file(__DIR__ . '/vendor/autoload.php') || is_file(__DIR__ 
         </div>
       </div>
 
-      <button class="speed-btn" id="speedBtn" title="Playback speed" aria-label="Playback speed">1x</button>
-      <div class="speed-menu" id="speedMenu" hidden>
-        <button data-speed="0.75">0.75x</button>
-        <button data-speed="1" class="active">1x</button>
-        <button data-speed="1.25">1.25x</button>
-        <button data-speed="1.5">1.5x</button>
-        <button data-speed="2">2x</button>
-      </div>
 
+      <button class="t-btn" id="shareBtn" title="Share" aria-label="Share" hidden>
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M12 15V3m0 0L8 7m4-4l4 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <button class="t-btn t-btn--expand" id="fsOpenBtn" title="Full screen (E)" aria-label="Open full screen player">
+        <svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
       <button class="t-btn" id="queueBtn" title="Queue (Q)" aria-label="Queue">
         <svg viewBox="0 0 24 24" width="18" height="18"><path d="M3 6h12M3 12h12M3 18h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="19" cy="16" r="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M19 12v4l2 1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
       </button>
@@ -187,6 +218,111 @@ $getID3Available = is_file(__DIR__ . '/vendor/autoload.php') || is_file(__DIR__ 
     <div class="queue-list" id="queueList"></div>
   </aside>
 
+  <!-- Full screen "now playing" -->
+  <section class="fs" id="fsPlayer" role="dialog" aria-modal="true" aria-label="Now playing" hidden>
+    <div class="fs-bg" id="fsBg" aria-hidden="true"></div>
+
+    <div class="fs-top">
+      <button class="fs-icon-btn" id="fsCloseBtn" aria-label="Close full screen player" title="Close (Esc)">
+        <svg viewBox="0 0 24 24" width="24" height="24"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+      <span class="fs-top-label">Now playing</span>
+      <button class="fs-icon-btn" id="fsQueueBtn" aria-label="Queue" title="Queue (Q)">
+        <svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 6h12M3 12h12M3 18h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="19" cy="16" r="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M19 12v4l2 1" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+
+    <div class="fs-body">
+      <div class="fs-art"><img id="fsArt" alt=""></div>
+
+      <div class="fs-panel">
+        <div class="fs-meta">
+          <div class="fs-meta-text">
+            <h2 class="fs-title" id="fsTitle">Nothing playing</h2>
+            <div class="fs-artist" id="fsArtist"></div>
+            <div class="fs-album" id="fsAlbum"></div>
+          </div>
+          <div class="fs-actions">
+            <button class="fs-icon-btn" id="fsFavBtn" aria-label="Favorite" aria-pressed="false" title="Favorite (F)">
+              <svg viewBox="0 0 24 24" width="22" height="22" id="fsFavIcon"><path d="M12 21s-7-4.35-9.5-8.5C.5 8.5 2.5 5 6 5c2 0 3.5 1 6 3.5C14.5 6 16 5 18 5c3.5 0 5.5 3.5 3.5 7.5C19 16.65 12 21 12 21z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>
+            </button>
+            <button class="fs-icon-btn" id="fsShareBtn" aria-label="Share" title="Share">
+              <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 15V3m0 0L8 7m4-4l4 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
+            <a class="fs-icon-btn" id="fsDownloadBtn" aria-label="Download" title="Download" href="#">
+              <svg viewBox="0 0 24 24" width="22" height="22"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </a>
+          </div>
+        </div>
+
+        <div class="fs-scrub-wrap">
+          <div class="fs-scrub" id="fsScrub" role="slider" aria-label="Seek" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" tabindex="0">
+            <div class="fs-scrub-buffer" id="fsScrubBuffer"></div>
+            <div class="fs-scrub-fill" id="fsScrubFill"></div>
+          </div>
+          <div class="fs-times"><span id="fsCurrent">0:00</span><span id="fsDuration">0:00</span></div>
+        </div>
+
+        <div class="fs-transport">
+          <button class="fs-icon-btn t-btn--toggle" id="fsShuffleBtn" aria-label="Shuffle" aria-pressed="false" title="Shuffle (S)">
+            <svg viewBox="0 0 24 24" width="22" height="22"><path d="M3 6h3.5c1.5 0 2.5.6 3.5 2l5 8c1 1.4 2 2 3.5 2H21M3 18h3.5c1.5 0 2.5-.6 3.5-2l.6-1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M18 3l3 3-3 3M18 15l3 3-3 3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button class="fs-icon-btn fs-skip" id="fsPrevBtn" aria-label="Previous" title="Previous (←)">
+            <svg viewBox="0 0 24 24" width="28" height="28"><path d="M6 4v16M20 5L9 12l11 7V5z" fill="currentColor"/></svg>
+          </button>
+          <button class="fs-play" id="fsPlayBtn" aria-label="Play" title="Play/Pause (Space)">
+            <svg viewBox="0 0 24 24" width="32" height="32" id="fsPlayIcon"><path d="M7 4l13 8-13 8V4z" fill="currentColor"/></svg>
+          </button>
+          <button class="fs-icon-btn fs-skip" id="fsNextBtn" aria-label="Next" title="Next (→)">
+            <svg viewBox="0 0 24 24" width="28" height="28"><path d="M18 4v16M4 5l11 7-11 7V5z" fill="currentColor"/></svg>
+          </button>
+          <button class="fs-icon-btn t-btn--toggle fs-repeat" id="fsRepeatBtn" aria-label="Repeat" aria-pressed="false" data-mode="off" title="Repeat (R)">
+            <svg viewBox="0 0 24 24" width="22" height="22"><path d="M17 2l4 4-4 4M3 11V9a4 4 0 014-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 01-4 4H3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span class="repeat-one-dot" id="fsRepeatOneDot" hidden></span>
+          </button>
+        </div>
+
+        <div class="fs-volume">
+          <button class="vol-icon" id="fsVolumeIcon" aria-label="Mute" title="Mute (M)">
+            <svg viewBox="0 0 24 24" width="18" height="18" id="fsVolIconSvg"><path d="M5 9v6h4l5 5V4L9 9H5z" fill="currentColor"/></svg>
+          </button>
+          <div class="vol-slider fs-vol-slider" id="fsVolumeSlider"><div class="vol-fill" id="fsVolumeFill"></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Share dialog -->
+  <div class="modal" id="shareModal" role="dialog" aria-modal="true" aria-labelledby="shareHeading" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="shareHeading">Share track</h3>
+        <button class="fs-icon-btn" id="shareCloseBtn" aria-label="Close">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="share-track">
+        <img id="shareThumb" alt="">
+        <div class="share-track-meta">
+          <div class="share-track-title" id="shareTrackTitle"></div>
+          <div class="share-track-artist" id="shareTrackArtist"></div>
+        </div>
+      </div>
+      <div class="share-row">
+        <input type="text" id="shareUrl" readonly aria-label="Link to this track">
+        <button class="btn-primary" id="shareCopyBtn">Copy</button>
+      </div>
+      <label class="share-check" id="shareAtLabel" hidden>
+        <input type="checkbox" id="shareAtCheck">
+        <span>Start at <b id="shareAtTime">0:00</b></span>
+      </label>
+      <button class="btn-secondary" id="shareNativeBtn" hidden>Share via&hellip;</button>
+      <p class="share-note">Anyone who can reach this Reel server can open the link.</p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
   <div class="shortcuts-hint" id="shortcutsHint">
     <div><kbd>Space</kbd> Play / Pause</div>
     <div><kbd>&larr;</kbd> / <kbd>&rarr;</kbd> Prev / Next</div>
@@ -194,6 +330,7 @@ $getID3Available = is_file(__DIR__ . '/vendor/autoload.php') || is_file(__DIR__ 
     <div><kbd>&uarr;</kbd> / <kbd>&darr;</kbd> Volume</div>
     <div><kbd>M</kbd> Mute &nbsp; <kbd>S</kbd> Shuffle &nbsp; <kbd>R</kbd> Repeat</div>
     <div><kbd>F</kbd> Favorite &nbsp; <kbd>Q</kbd> Queue &nbsp; <kbd>/</kbd> Search</div>
+    <div><kbd>E</kbd> Full screen &nbsp; <kbd>Esc</kbd> Close</div>
     <div><kbd>?</kbd> Toggle this menu</div>
   </div>
 

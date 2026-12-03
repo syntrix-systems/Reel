@@ -17,7 +17,6 @@
     total: 0,
     loading: false,
     exhausted: false,
-    speed: 1,
   };
 
   let favorites = new Set();
@@ -33,7 +32,6 @@
         if (typeof prefs.repeat === 'string') state.repeat = prefs.repeat;
         if (typeof prefs.sort === 'string') state.sort = prefs.sort;
         if (typeof prefs.dir === 'string') state.dir = prefs.dir;
-        if (typeof prefs.speed === 'number') state.speed = prefs.speed;
       }
     } catch (e) { /* ignore corrupt prefs */ }
 
@@ -51,7 +49,6 @@
         repeat: state.repeat,
         sort: state.sort,
         dir: state.dir,
-        speed: state.speed,
       }));
     } catch (e) { /* storage may be unavailable */ }
   }
@@ -107,8 +104,51 @@
   const volumeIcon = document.getElementById('volumeIcon');
   const volIconSvg = document.getElementById('volIconSvg');
 
-  const speedBtn = document.getElementById('speedBtn');
-  const speedMenu = document.getElementById('speedMenu');
+  const nowOpen = document.getElementById('nowOpen');
+  const fsOpenBtn = document.getElementById('fsOpenBtn');
+  const shareBtn = document.getElementById('shareBtn');
+
+  const fs = document.getElementById('fsPlayer');
+  const fsBg = document.getElementById('fsBg');
+  const fsArt = document.getElementById('fsArt');
+  const fsTitle = document.getElementById('fsTitle');
+  const fsArtist = document.getElementById('fsArtist');
+  const fsAlbum = document.getElementById('fsAlbum');
+  const fsCloseBtn = document.getElementById('fsCloseBtn');
+  const fsQueueBtn = document.getElementById('fsQueueBtn');
+  const fsFavBtn = document.getElementById('fsFavBtn');
+  const fsFavIcon = document.getElementById('fsFavIcon');
+  const fsShareBtn = document.getElementById('fsShareBtn');
+  const fsDownloadBtn = document.getElementById('fsDownloadBtn');
+  const fsScrub = document.getElementById('fsScrub');
+  const fsScrubFill = document.getElementById('fsScrubFill');
+  const fsScrubBuffer = document.getElementById('fsScrubBuffer');
+  const fsCurrent = document.getElementById('fsCurrent');
+  const fsDuration = document.getElementById('fsDuration');
+  const fsShuffleBtn = document.getElementById('fsShuffleBtn');
+  const fsRepeatBtn = document.getElementById('fsRepeatBtn');
+  const fsRepeatOneDot = document.getElementById('fsRepeatOneDot');
+  const fsPrevBtn = document.getElementById('fsPrevBtn');
+  const fsNextBtn = document.getElementById('fsNextBtn');
+  const fsPlayBtn = document.getElementById('fsPlayBtn');
+  const fsPlayIcon = document.getElementById('fsPlayIcon');
+  const fsVolumeSlider = document.getElementById('fsVolumeSlider');
+  const fsVolumeFill = document.getElementById('fsVolumeFill');
+  const fsVolumeIcon = document.getElementById('fsVolumeIcon');
+  const fsVolIconSvg = document.getElementById('fsVolIconSvg');
+
+  const shareModal = document.getElementById('shareModal');
+  const shareCloseBtn = document.getElementById('shareCloseBtn');
+  const shareThumb = document.getElementById('shareThumb');
+  const shareTrackTitle = document.getElementById('shareTrackTitle');
+  const shareTrackArtist = document.getElementById('shareTrackArtist');
+  const shareUrl = document.getElementById('shareUrl');
+  const shareCopyBtn = document.getElementById('shareCopyBtn');
+  const shareAtLabel = document.getElementById('shareAtLabel');
+  const shareAtCheck = document.getElementById('shareAtCheck');
+  const shareAtTime = document.getElementById('shareAtTime');
+  const shareNativeBtn = document.getElementById('shareNativeBtn');
+  const toastEl = document.getElementById('toast');
 
   const queueBtn = document.getElementById('queueBtn');
   const queuePanel = document.getElementById('queuePanel');
@@ -225,6 +265,9 @@
             <button class="icon-btn" title="Play next" aria-label="Play next" data-action="play-next">
               <svg viewBox="0 0 24 24" width="14" height="14"><path d="M5 4l9 6-9 6V4z" fill="currentColor"/><rect x="16" y="5" width="2.5" height="12" fill="currentColor"/></svg>
             </button>
+            <button class="icon-btn" title="Share" aria-label="Share" data-action="share">
+              <svg viewBox="0 0 24 24" width="14" height="14"><path d="M12 15V3m0 0L8 7m4-4l4 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </button>
             <button class="icon-btn" title="Add to queue" aria-label="Add to queue" data-action="add-queue">
               <svg viewBox="0 0 24 24" width="14" height="14"><path d="M3 6h11M3 12h11M3 18h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M18 9v8M14 13h8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
             </button>
@@ -296,6 +339,8 @@
       insertIntoQueueNext(track);
     } else if (action === 'add-queue') {
       appendToQueue(track);
+    } else if (action === 'share') {
+      openShare(track, { allowStartAt: false });
     }
   }
 
@@ -350,12 +395,16 @@
     const isFav = favorites.has(current.id);
     nowFavBtn.setAttribute('aria-pressed', isFav ? 'true' : 'false');
     nowFavIcon.querySelector('path').setAttribute('fill', isFav ? 'currentColor' : 'none');
+    fsFavBtn.setAttribute('aria-pressed', isFav ? 'true' : 'false');
+    fsFavIcon.querySelector('path').setAttribute('fill', isFav ? 'currentColor' : 'none');
   }
 
-  nowFavBtn.addEventListener('click', () => {
+  function toggleCurrentFavorite() {
     const current = state.queue[state.queueIndex];
     if (current) toggleFavorite(current.id, current);
-  });
+  }
+  nowFavBtn.addEventListener('click', toggleCurrentFavorite);
+  fsFavBtn.addEventListener('click', toggleCurrentFavorite);
 
   favFilterBtn.addEventListener('click', () => {
     state.favoritesOnly = !state.favoritesOnly;
@@ -393,9 +442,6 @@
   document.addEventListener('click', (e) => {
     if (!sortMenu.hidden && !sortMenu.contains(e.target) && e.target !== sortBtn) {
       sortMenu.hidden = true;
-    }
-    if (!speedMenu.hidden && !speedMenu.contains(e.target) && e.target !== speedBtn) {
-      speedMenu.hidden = true;
     }
   });
   sortMenu.querySelectorAll('button').forEach((btn) => {
@@ -487,18 +533,40 @@
     playCurrentQueueIndex();
   }
 
-  function playCurrentQueueIndex() {
+  function thumbUrl(track) {
+    return track.hasThumbnail ? 'thumb.php?path=' + encodeURIComponent(track.path) : 'thumb.php?path=';
+  }
+
+  // autoplay:false loads the track paused (used for shared links, where
+  // browsers block autoplay anyway and surprise audio would be rude).
+  // startAt seeks once the metadata is in.
+  let pendingSeek = 0;
+  function playCurrentQueueIndex({ autoplay = true, startAt = 0 } = {}) {
     const track = state.queue[state.queueIndex];
     if (!track) return;
 
+    pendingSeek = startAt > 0 ? startAt : 0;
     audio.src = 'stream.php?path=' + encodeURIComponent(track.path);
-    audio.playbackRate = state.speed;
-    audio.play().catch(() => { /* autoplay restrictions etc. */ });
+    if (autoplay) audio.play().catch(() => { /* autoplay restrictions etc. */ });
 
     player.classList.add('active');
     nowTitle.textContent = track.name;
     nowArtist.textContent = track.artist;
-    nowThumbImg.src = track.hasThumbnail ? 'thumb.php?path=' + encodeURIComponent(track.path) : 'thumb.php?path=';
+    nowThumbImg.src = thumbUrl(track);
+    shareBtn.hidden = false;
+
+    // Reset progress UI immediately (timeupdate won't fire while paused).
+    setProgressUI(0, 0);
+    durationEl.textContent = fsDuration.textContent = formatTime(track.duration);
+    scrubBuffer.style.width = fsScrubBuffer.style.width = '0%';
+
+    // Full screen view
+    fsTitle.textContent = track.name;
+    fsArtist.textContent = track.artist;
+    fsAlbum.textContent = track.album || '';
+    fsArt.src = nowThumbImg.src;
+    fsBg.style.backgroundImage = track.hasThumbnail ? `url("${nowThumbImg.src}")` : 'none';
+    fsDownloadBtn.href = 'download.php?path=' + encodeURIComponent(track.path);
 
     document.title = `${track.name} — ${track.artist} · Reel`;
 
@@ -512,12 +580,17 @@
         title: track.name,
         artist: track.artist,
         album: track.album || '',
-        artwork: track.hasThumbnail ? [{ src: nowThumbImg.src, sizes: '512x512', type: 'image/png' }] : [],
+        artwork: track.hasThumbnail ? [{ src: new URL(nowThumbImg.getAttribute('src'), location.href).href, sizes: '512x512' }] : [],
       });
       navigator.mediaSession.setActionHandler('play', () => audio.play());
       navigator.mediaSession.setActionHandler('pause', () => audio.pause());
       navigator.mediaSession.setActionHandler('previoustrack', playPrev);
       navigator.mediaSession.setActionHandler('nexttrack', playNext);
+      try {
+        navigator.mediaSession.setActionHandler('seekto', (d) => {
+          if (typeof d.seekTime === 'number') audio.currentTime = d.seekTime;
+        });
+      } catch (e) { /* not supported */ }
     }
   }
 
@@ -568,31 +641,45 @@
     if (audio.paused) audio.play(); else audio.pause();
   }
 
-  audio.addEventListener('play', () => {
-    playIcon.innerHTML = '<path d="M6 5h4v14H6V5zm8 0h4v14h-4V5z" fill="currentColor"/>';
-    playPauseBtn.setAttribute('aria-label', 'Pause');
-  });
-  audio.addEventListener('pause', () => {
-    playIcon.innerHTML = '<path d="M7 4l13 8-13 8V4z" fill="currentColor"/>';
-    playPauseBtn.setAttribute('aria-label', 'Play');
-  });
+  const ICON_PLAY = '<path d="M7 4l13 8-13 8V4z" fill="currentColor"/>';
+  const ICON_PAUSE = '<path d="M6 5h4v14H6V5zm8 0h4v14h-4V5z" fill="currentColor"/>';
+  function setPlayingUI(playing) {
+    playIcon.innerHTML = fsPlayIcon.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+    playPauseBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    fsPlayBtn.setAttribute('aria-label', playing ? 'Pause' : 'Play');
+    fs.classList.toggle('paused', !playing);
+  }
+  audio.addEventListener('play', () => setPlayingUI(true));
+  audio.addEventListener('pause', () => setPlayingUI(false));
   audio.addEventListener('ended', playNext);
 
   audio.addEventListener('loadedmetadata', () => {
-    durationEl.textContent = formatTime(audio.duration);
+    durationEl.textContent = fsDuration.textContent = formatTime(audio.duration);
+    if (pendingSeek > 0 && isFinite(audio.duration)) {
+      audio.currentTime = Math.min(pendingSeek, Math.max(0, audio.duration - 1));
+    }
+    pendingSeek = 0;
   });
 
+  // Shared by the bar scrubber and the full screen scrubber. While one is
+  // being dragged, playback updates must not fight the thumb.
+  let scrubbing = false;
+  function setProgressUI(current, duration) {
+    const pct = duration > 0 ? Math.min(100, current / duration * 100) : 0;
+    scrubFill.style.width = fsScrubFill.style.width = pct + '%';
+    currentTimeEl.textContent = fsCurrent.textContent = formatTime(current);
+    fsScrub.setAttribute('aria-valuenow', String(Math.round(pct)));
+    fsScrub.setAttribute('aria-valuetext', `${formatTime(current)} of ${formatTime(duration)}`);
+  }
+
   audio.addEventListener('timeupdate', () => {
-    if (audio.duration) {
-      scrubFill.style.width = (audio.currentTime / audio.duration * 100) + '%';
-    }
-    currentTimeEl.textContent = formatTime(audio.currentTime);
+    if (!scrubbing) setProgressUI(audio.currentTime, audio.duration || 0);
   });
 
   audio.addEventListener('progress', () => {
     if (audio.buffered.length && audio.duration) {
       const end = audio.buffered.end(audio.buffered.length - 1);
-      scrubBuffer.style.width = (end / audio.duration * 100) + '%';
+      scrubBuffer.style.width = fsScrubBuffer.style.width = (end / audio.duration * 100) + '%';
     }
   });
 
@@ -605,12 +692,52 @@
   playPauseBtn.addEventListener('click', togglePlayPause);
   nextBtn.addEventListener('click', playNext);
   prevBtn.addEventListener('click', playPrev);
+  fsPlayBtn.addEventListener('click', togglePlayPause);
+  fsNextBtn.addEventListener('click', playNext);
+  fsPrevBtn.addEventListener('click', playPrev);
 
-  scrubBar.addEventListener('click', (e) => {
+  // Press/drag/release seeking (mouse, touch and pen). The seek is applied
+  // on release so a drag doesn't fire a stream of range requests.
+  function attachSeek(el) {
+    const fractionAt = (e) => {
+      const rect = el.getBoundingClientRect();
+      return Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
+    };
+    el.addEventListener('pointerdown', (e) => {
+      if (!audio.duration || e.button > 0) return;
+      scrubbing = true;
+      el.classList.add('dragging');
+      el.setPointerCapture(e.pointerId);
+      setProgressUI(fractionAt(e) * audio.duration, audio.duration);
+    });
+    el.addEventListener('pointermove', (e) => {
+      if (!scrubbing || !el.hasPointerCapture(e.pointerId)) return;
+      setProgressUI(fractionAt(e) * audio.duration, audio.duration);
+    });
+    const finish = (e, apply) => {
+      if (!scrubbing || !el.hasPointerCapture(e.pointerId)) return;
+      scrubbing = false;
+      el.classList.remove('dragging');
+      el.releasePointerCapture(e.pointerId);
+      if (apply) audio.currentTime = fractionAt(e) * audio.duration;
+      setProgressUI(apply ? fractionAt(e) * audio.duration : audio.currentTime, audio.duration);
+    };
+    el.addEventListener('pointerup', (e) => finish(e, true));
+    el.addEventListener('pointercancel', (e) => finish(e, false));
+  }
+  attachSeek(scrubBar);
+  attachSeek(fsScrub);
+
+  // Slider keys for the full screen scrubber (global arrow keys are
+  // prev/next, so only act when the slider itself has focus).
+  fsScrub.addEventListener('keydown', (e) => {
     if (!audio.duration) return;
-    const rect = scrubBar.getBoundingClientRect();
-    const percent = Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width));
-    audio.currentTime = percent * audio.duration;
+    const step = e.shiftKey ? 30 : 5;
+    if (e.key === 'ArrowRight') audio.currentTime = Math.min(audio.duration, audio.currentTime + step);
+    else if (e.key === 'ArrowLeft') audio.currentTime = Math.max(0, audio.currentTime - step);
+    else return;
+    e.preventDefault();
+    e.stopPropagation();
   });
 
   // ---------- Volume ----------
@@ -622,59 +749,43 @@
   }
 
   function updateVolumeUI() {
-    volumeFill.style.width = (audio.volume * 100) + '%';
+    volumeFill.style.width = fsVolumeFill.style.width = (audio.volume * 100) + '%';
+    let icon;
     if (audio.volume === 0) {
-      volIconSvg.innerHTML = '<path d="M5 9v6h4l5 5V4L9 9H5z" fill="currentColor"/><line x1="16" y1="9" x2="21" y2="15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="21" y1="9" x2="16" y2="15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
+      icon = '<path d="M5 9v6h4l5 5V4L9 9H5z" fill="currentColor"/><line x1="16" y1="9" x2="21" y2="15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><line x1="21" y1="9" x2="16" y2="15" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
     } else if (audio.volume < 0.5) {
-      volIconSvg.innerHTML = '<path d="M5 9v6h4l5 5V4L9 9H5z" fill="currentColor"/>';
+      icon = '<path d="M5 9v6h4l5 5V4L9 9H5z" fill="currentColor"/>';
     } else {
-      volIconSvg.innerHTML = '<path d="M5 9v6h4l5 5V4L9 9H5z" fill="currentColor"/><path d="M16 8a5 5 0 010 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
+      icon = '<path d="M5 9v6h4l5 5V4L9 9H5z" fill="currentColor"/><path d="M16 8a5 5 0 010 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>';
     }
+    volIconSvg.innerHTML = fsVolIconSvg.innerHTML = icon;
   }
 
   let lastVolume = 0.7;
-  volumeSlider.addEventListener('click', (e) => {
-    const rect = volumeSlider.getBoundingClientRect();
-    setVolume((e.clientX - rect.left) / rect.width);
-  });
-  volumeIcon.addEventListener('click', () => {
+  function attachVolumeDrag(el) {
+    const apply = (e) => {
+      const rect = el.getBoundingClientRect();
+      setVolume((e.clientX - rect.left) / rect.width);
+    };
+    el.addEventListener('pointerdown', (e) => { el.setPointerCapture(e.pointerId); apply(e); });
+    el.addEventListener('pointermove', (e) => { if (el.hasPointerCapture(e.pointerId)) apply(e); });
+  }
+  attachVolumeDrag(volumeSlider);
+  attachVolumeDrag(fsVolumeSlider);
+  function toggleMute() {
     if (audio.volume > 0) { lastVolume = audio.volume; setVolume(0); }
     else { setVolume(lastVolume || 0.7); }
-  });
-
-  // ---------- Playback speed ----------
-  function setSpeed(v) {
-    state.speed = v;
-    audio.playbackRate = v;
-    speedBtn.textContent = (v === 1 ? '1' : String(v)) + 'x';
-    speedMenu.querySelectorAll('button').forEach((b) => {
-      b.classList.toggle('active', parseFloat(b.dataset.speed) === v);
-    });
-    savePrefs();
   }
-
-  speedBtn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (speedMenu.hidden) {
-      const rect = speedBtn.getBoundingClientRect();
-      speedMenu.style.left = rect.left + 'px';
-      speedMenu.style.top = (rect.top - 8) + 'px';
-      speedMenu.style.transform = 'translateY(-100%)';
-    }
-    speedMenu.hidden = !speedMenu.hidden;
-  });
-  speedMenu.querySelectorAll('button').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      setSpeed(parseFloat(btn.dataset.speed));
-      speedMenu.hidden = true;
-    });
-  });
+  volumeIcon.addEventListener('click', toggleMute);
+  fsVolumeIcon.addEventListener('click', toggleMute);
 
   // ---------- Shuffle / repeat (player bar) ----------
   function setShuffle(on) {
     state.shuffle = on;
-    shuffleBtn.classList.toggle('active', on);
-    shuffleBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    [shuffleBtn, fsShuffleBtn].forEach((b) => {
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
     savePrefs();
   }
 
@@ -686,16 +797,21 @@
 
   function setRepeat(mode) {
     state.repeat = mode;
-    repeatBtn.dataset.mode = mode;
-    repeatBtn.classList.toggle('active', mode !== 'off');
-    repeatBtn.setAttribute('aria-pressed', mode !== 'off' ? 'true' : 'false');
-    repeatOneDot.hidden = mode !== 'one';
-    repeatBtn.title = mode === 'off' ? 'Repeat off (R)' : mode === 'all' ? 'Repeat all (R)' : 'Repeat one (R)';
+    const title = mode === 'off' ? 'Repeat off (R)' : mode === 'all' ? 'Repeat all (R)' : 'Repeat one (R)';
+    [[repeatBtn, repeatOneDot], [fsRepeatBtn, fsRepeatOneDot]].forEach(([btn, dot]) => {
+      btn.dataset.mode = mode;
+      btn.classList.toggle('active', mode !== 'off');
+      btn.setAttribute('aria-pressed', mode !== 'off' ? 'true' : 'false');
+      btn.title = title;
+      dot.hidden = mode !== 'one';
+    });
     savePrefs();
   }
 
   shuffleBtn.addEventListener('click', () => setShuffle(!state.shuffle));
+  fsShuffleBtn.addEventListener('click', () => setShuffle(!state.shuffle));
   repeatBtn.addEventListener('click', cycleRepeat);
+  fsRepeatBtn.addEventListener('click', cycleRepeat);
 
   // ---------- Queue panel (editable) ----------
   let dragFromIndex = null;
@@ -796,6 +912,10 @@
         nowTitle.textContent = 'Nothing playing';
         nowArtist.textContent = 'Pick a track to start';
         nowFavBtn.hidden = true;
+        shareBtn.hidden = true;
+        closeFullscreen();
+        setProgressUI(0, 0);
+        document.title = 'Reel — Music Player';
         markPlayingCard();
       } else {
         if (state.queueIndex >= state.queue.length) state.queueIndex = 0;
@@ -843,7 +963,165 @@
     queuePanel.hidden = !queuePanel.hidden;
   }
   queueBtn.addEventListener('click', toggleQueuePanel);
+  fsQueueBtn.addEventListener('click', toggleQueuePanel);
   closeQueueBtn.addEventListener('click', () => { queuePanel.hidden = true; });
+
+  // ---------- Toast ----------
+  let toastTimer;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2200);
+  }
+
+  // ---------- Full screen player ----------
+  // Opening pushes a history entry so the phone's back gesture/button (and
+  // the browser Back button) closes the player instead of leaving the app.
+  let fsOpen = false;
+  let fsReturnFocus = null;
+  const fsInertTargets = [document.querySelector('.topbar'), document.querySelector('.container')];
+
+  function openFullscreen() {
+    if (fsOpen || state.queueIndex === -1) return;
+    fsOpen = true;
+    fsReturnFocus = document.activeElement;
+    fs.hidden = false;
+    // next frame so the transition runs from the hidden state
+    requestAnimationFrame(() => fs.classList.add('open'));
+    document.body.classList.add('fs-open');
+    fsInertTargets.forEach((el) => el && el.setAttribute('inert', ''));
+    player.setAttribute('inert', '');
+    try { history.pushState({ reelFs: true }, ''); } catch (e) {}
+    if (!window.matchMedia('(pointer: coarse)').matches) setTimeout(() => fsCloseBtn.focus({ preventScroll: true }), 50);
+  }
+
+  function closeFullscreen({ fromPop = false } = {}) {
+    if (!fsOpen) return;
+    fsOpen = false;
+    fs.classList.remove('open');
+    document.body.classList.remove('fs-open');
+    fsInertTargets.forEach((el) => el && el.removeAttribute('inert'));
+    player.removeAttribute('inert');
+    setTimeout(() => { if (!fsOpen) fs.hidden = true; }, 300);
+    if (!fromPop && history.state && history.state.reelFs) history.back();
+    if (fsReturnFocus && document.contains(fsReturnFocus)) fsReturnFocus.focus({ preventScroll: true });
+    fsReturnFocus = null;
+  }
+
+  window.addEventListener('popstate', () => { if (fsOpen) closeFullscreen({ fromPop: true }); });
+
+  nowOpen.addEventListener('click', openFullscreen);
+  nowOpen.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); openFullscreen(); }
+  });
+  fsOpenBtn.addEventListener('click', openFullscreen);
+  fsCloseBtn.addEventListener('click', () => closeFullscreen());
+
+  // ---------- Sharing ----------
+  // A shared link is just this page with ?t=<track id> (and optionally
+  // &at=<seconds>). The id is a hash of the file's relative path, so the
+  // link never reveals where the file lives on the server.
+  let shareTrack = null;
+  let shareOpener = null;
+
+  function buildShareUrl(track, startAt) {
+    const url = new URL(location.pathname, location.origin);
+    url.searchParams.set('t', track.id);
+    if (startAt > 0) url.searchParams.set('at', String(Math.floor(startAt)));
+    return url.toString();
+  }
+
+  function refreshShareUrl() {
+    if (!shareTrack) return;
+    const at = shareAtCheck.checked && !shareAtLabel.hidden ? audio.currentTime : 0;
+    shareUrl.value = buildShareUrl(shareTrack, at);
+  }
+
+  function openShare(track, { allowStartAt = true } = {}) {
+    shareTrack = track;
+    shareOpener = document.activeElement;
+    shareTrackTitle.textContent = track.name;
+    shareTrackArtist.textContent = track.artist;
+    shareThumb.src = thumbUrl(track);
+
+    // "Start at" only makes sense for the track that's actually playing.
+    const current = state.queue[state.queueIndex];
+    const isCurrent = allowStartAt && current && current.id === track.id && audio.currentTime >= 5;
+    shareAtLabel.hidden = !isCurrent;
+    shareAtCheck.checked = false;
+    shareAtTime.textContent = formatTime(audio.currentTime);
+
+    shareNativeBtn.hidden = typeof navigator.share !== 'function';
+    refreshShareUrl();
+    shareModal.hidden = false;
+    shareUrl.focus();
+    shareUrl.select();
+  }
+
+  function closeShare() {
+    if (shareModal.hidden) return;
+    shareModal.hidden = true;
+    shareTrack = null;
+    if (shareOpener && document.contains(shareOpener)) shareOpener.focus({ preventScroll: true });
+    shareOpener = null;
+  }
+
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (e) { /* fall through to the legacy path */ }
+    // Plain-HTTP (LAN) fallback.
+    shareUrl.focus();
+    shareUrl.select();
+    try { return document.execCommand('copy'); } catch (e) { return false; }
+  }
+
+  shareCopyBtn.addEventListener('click', async () => {
+    const ok = await copyText(shareUrl.value);
+    showToast(ok ? 'Link copied' : 'Press Ctrl+C to copy the link');
+    if (ok) closeShare();
+  });
+  shareUrl.addEventListener('focus', () => shareUrl.select());
+  shareAtCheck.addEventListener('change', refreshShareUrl);
+  shareNativeBtn.addEventListener('click', async () => {
+    if (!shareTrack) return;
+    try {
+      await navigator.share({ title: shareTrack.name, text: `${shareTrack.name} — ${shareTrack.artist}`, url: shareUrl.value });
+      closeShare();
+    } catch (e) { /* user dismissed the sheet */ }
+  });
+  shareCloseBtn.addEventListener('click', closeShare);
+  shareModal.addEventListener('click', (e) => { if (e.target === shareModal) closeShare(); });
+
+  shareBtn.addEventListener('click', () => {
+    const current = state.queue[state.queueIndex];
+    if (current) openShare(current);
+  });
+  fsShareBtn.addEventListener('click', () => {
+    const current = state.queue[state.queueIndex];
+    if (current) openShare(current);
+  });
+
+  async function loadSharedTrack(id, startAt) {
+    try {
+      const res = await fetch('api.php?id=' + encodeURIComponent(id));
+      const data = res.ok ? await res.json() : null;
+      const track = data && data.files && data.files[0];
+      if (!track) throw new Error('not found');
+      state.queue = [track];
+      state.queueIndex = 0;
+      playCurrentQueueIndex({ autoplay: false, startAt });
+      openFullscreen();
+      return track;
+    } catch (e) {
+      showToast("That shared track isn't available");
+      return null;
+    }
+  }
 
   // ---------- Keyboard shortcuts ----------
   document.addEventListener('keydown', (e) => {
@@ -851,6 +1129,12 @@
       if (e.key === 'Escape') e.target.blur();
       return;
     }
+
+    if (!shareModal.hidden) {
+      if (e.key === 'Escape') closeShare();
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
 
     switch (e.key) {
       case ' ':
@@ -882,11 +1166,12 @@
       case 'r': case 'R':
         cycleRepeat();
         break;
-      case 'f': case 'F': {
-        const current = state.queue[state.queueIndex];
-        if (current) toggleFavorite(current.id, current);
+      case 'f': case 'F':
+        toggleCurrentFavorite();
         break;
-      }
+      case 'e': case 'E':
+        if (fsOpen) closeFullscreen(); else openFullscreen();
+        break;
       case 'q': case 'Q':
         toggleQueuePanel();
         break;
@@ -894,7 +1179,9 @@
         shortcutsHint.classList.toggle('show');
         break;
       case 'Escape':
-        queuePanel.hidden = true;
+        if (!shareModal.hidden) closeShare();
+        else if (!queuePanel.hidden) queuePanel.hidden = true;
+        else if (fsOpen) closeFullscreen();
         shortcutsHint.classList.remove('show');
         break;
     }
@@ -953,7 +1240,6 @@
 
     setShuffle(state.shuffle);
     setRepeat(state.repeat);
-    setSpeed(state.speed);
 
     sortLabel.textContent = SORT_LABELS[state.sort] || 'Title';
     const activeSortBtn = sortMenu.querySelector(`[data-sort="${state.sort}"]`);
@@ -977,7 +1263,34 @@
       favFilterBtn.classList.add('active');
     }
 
-    fetchTracks({ reset: true });
+    // Shared link: ?t=<id>[&at=<seconds>]. Strip it right away so a reload
+    // doesn't keep reopening the full screen player.
+    const sharedId = params.get('t');
+    const sharedAt = parseInt(params.get('at') || '0', 10) || 0;
+    if (sharedId || params.has('at')) {
+      params.delete('t');
+      params.delete('at');
+      const qs = params.toString();
+      try { history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash); } catch (e) {}
+    }
+
+    const listLoaded = fetchTracks({ reset: true });
+
+    if (sharedId && /^[a-f0-9]{16}$/.test(sharedId)) {
+      loadSharedTrack(sharedId, sharedAt).then(async (track) => {
+        if (!track) return;
+        // Queue the rest of the library behind the shared track, unless the
+        // person has already started something else.
+        await listLoaded;
+        if (state.queue.length === 1 && state.queue[0].id === track.id) {
+          state.queue = [state.queue[0], ...state.tracks.filter((t) => t.id !== track.id)];
+          renderQueuePanel();
+          updateQueueInfo();
+        }
+      });
+    } else if (sharedId) {
+      showToast("That shared link isn't valid");
+    }
   }
 
   init();

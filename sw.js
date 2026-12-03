@@ -17,7 +17,7 @@
  *   The audio cache is capped to avoid silently filling the user's disk.
  */
 
-const VERSION = 'reel-v1';
+const VERSION = 'reel-v2'; // bumped: shell is cache-first, so changed assets need a new cache name
 const SHELL_CACHE = `${VERSION}-shell`;
 const DATA_CACHE = `${VERSION}-data`;
 const ART_CACHE = `${VERSION}-art`;
@@ -35,6 +35,10 @@ const SHELL_FILES = [
   './assets/icons/icon-192.png',
   './assets/icons/icon-512.png',
 ];
+
+const SHELL_PATHS = new Set(
+  SHELL_FILES.map((f) => new URL(f, self.location.href).pathname)
+);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -106,7 +110,11 @@ async function handleShell(request) {
 
   try {
     const response = await fetch(request);
-    if (response.ok && new URL(request.url).pathname !== '/') {
+    // Only cache real shell files. Navigations with a query string (shared
+    // links like ?t=<id>) must not each become their own cache entry.
+    const reqUrl = new URL(request.url);
+    const isShellFile = SHELL_PATHS.has(reqUrl.pathname) && reqUrl.search === '';
+    if (response.ok && isShellFile) {
       const cache = await caches.open(SHELL_CACHE);
       cache.put(request, response.clone());
     }
